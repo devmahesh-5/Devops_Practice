@@ -249,4 +249,140 @@ Loop over lists (`for name in Mahesh Ram Sita`), ranges (`{1..5}`), or file glob
 - **System Monitor (Python)**: [`project1-system-monitor/main.py`](./project1-system-monitor/main.py) — Checks uptime, CPU load (`os.getloadavg()`), disk usage (`df`), and memory (`free`) using `subprocess.run()` with `check=True`, `timeout=10`, and error handling.
 - **Service Monitor (Bash)**: [`service-monitor/service-check.sh`](./service-monitor/service-check.sh) — Uses a `check_service` function with `local` variables and `systemctl is-active --quiet` to verify `docker`, `ssh`, and `postgresql`.
 
+---
 
+## Networking
+
+### 1. IPv4 – Internet Protocol version 4
+An IP address identifies a network interface so devices can communicate across networks. An IPv4 address is **32 bits**, divided into four 8-bit sections called **octets** (e.g., `192.168.1.1`).
+
+#### Private vs. Public IP Addresses
+
+- **Private IP addresses**: Used inside internal networks (home Wi-Fi, office LAN, or an AWS VPC) and are not directly routable on the public internet.
+
+  | Private Range | CIDR Block |
+  | :--- | :--- |
+  | `10.0.0.0 – 10.255.255.255` | `10.0.0.0/8` |
+  | `172.16.0.0 – 172.31.255.255` | `172.16.0.0/12` |
+  | `192.168.0.0 – 192.168.255.255` | `192.168.0.0/16` |
+
+- **Public IP addresses**:
+  - Globally routable on the public internet.
+  - Used for internet-facing servers and services.
+  - Assigned by an ISP or cloud provider (e.g., AWS Elastic IP).
+
+> **Note:** Not every IP outside the three private ranges is publicly routable—special ranges also exist for loopback (`127.0.0.0/8`), link-local (`169.254.0.0/16`), multicast, and documentation/reserved use.
+
+---
+
+### 2. CIDR Notation & Subnetting
+
+- **CIDR (Classless Inter-Domain Routing)** writes networks as `IP/prefix` (e.g., `192.168.1.0/24`), where the prefix indicates how many leading bits belong to the **network** and the remaining bits (`32 - prefix`) are for **hosts**.
+- **Subnetting** divides a larger network into smaller subnetworks. For example, splitting a `/24` network (`192.168.1.0/24`, mask `255.255.255.0`, 256 IPs) into **2 equal `/25` subnets** (mask `255.255.255.128`, 128 IPs each):
+  - **Subnet 1:** `192.168.1.0/25` → `192.168.1.0 – 192.168.1.127`
+  - **Subnet 2:** `192.168.1.128/25` → `192.168.1.128 – 192.168.1.255`
+
+#### 5 Reserved IP Addresses in Every AWS VPC Subnet
+AWS reserves **5 IP addresses** in every subnet CIDR block (example for `10.0.0.0/24`):
+
+| Last Octet / Offset | Example (`10.0.0.0/24`) | Purpose |
+| :--- | :--- | :--- |
+| First IP (`+0`) | `10.0.0.0` | **Network address** |
+| Second IP (`+1`) | `10.0.0.1` | **AWS VPC Router** |
+| Third IP (`+2`) | `10.0.0.2` | **DNS Server** (AmazonProvidedDNS) |
+| Fourth IP (`+3`) | `10.0.0.3` | **Reserved by AWS** for future use |
+| Last IP | `10.0.0.255` | **Network broadcast address** (broadcast is disabled in VPC, still reserved) |
+
+> A `/24` subnet in AWS has `256 - 5 = 251` usable host IPs.
+
+---
+
+### 3. DNS Resolution
+
+![DNS Lookup Process](./static/DNS-lookup-process.png)
+
+**How a DNS lookup works:**
+1. **User** enters a domain name in the **Browser / OS** (checks local cache first).
+2. **Browser / OS** sends the query to a **Recursive DNS Resolver** (ISP or `8.8.8.8` / `1.1.1.1`).
+3. Resolver queries a **Root DNS Server**, which refers it to the right TLD server.
+4. Resolver queries the **TLD DNS Server** (e.g., `.com`), which refers it to the domain's nameservers.
+5. Resolver queries the **Authoritative DNS Server**, which holds the domain's actual records.
+6. The **Authoritative response** (the IP address) is returned to the resolver and cached/sent back to the **Browser / OS**.
+7. **Browser / OS** connects directly to the **Destination Server (Website)**.
+
+**Common DNS Record Types:**
+
+| Record | Purpose |
+| :--- | :--- |
+| `A` | Maps domain → IPv4 address |
+| `AAAA` | Maps domain → IPv6 address |
+| `CNAME` | Alias pointing one domain to another domain |
+| `MX` | Mail exchange server for email routing |
+| `NS` | Authoritative nameservers for the domain |
+| `TXT` | Arbitrary text (domain verification, SPF/DKIM/DMARC) |
+
+---
+
+### 4. TCP vs. UDP and the TCP Handshake
+
+| Feature | TCP (Transmission Control Protocol) | UDP (User Datagram Protocol) |
+| :--- | :--- | :--- |
+| **Connection** | Connection-oriented | Connectionless |
+| **Reliability** | Guaranteed delivery, packet ordering, retransmissions | Best-effort; no delivery guarantee or ordering |
+| **Speed / Overhead** | Higher overhead, slightly slower | Low overhead, faster |
+| **Use Cases** | HTTP/HTTPS, SSH, databases, file transfer | DNS queries, video streaming, VoIP, online gaming |
+
+**TCP 3-Way Handshake** (establishes a connection before sending data):
+1. **SYN**: Client → Server ("Let's connect", sends initial sequence number).
+2. **SYN-ACK**: Server → Client ("Acknowledged, ready to connect").
+3. **ACK**: Client → Server ("Confirmed", connection established).
+
+---
+
+### 5. HTTP, HTTPS, TLS, and Certificates
+
+**What happens when you visit an HTTPS website?**
+1. Browser connects to the server (over TCP).
+2. Browser and server negotiate TLS version and cipher suites.
+3. Server presents its SSL/TLS certificate.
+4. Browser verifies the certificate against trusted Certificate Authorities (CAs) and domain name.
+5. They establish shared session encryption keys.
+6. Encrypted HTTP communication begins.
+
+> **AWS Connection:** **AWS Certificate Manager (ACM)** provisions, manages, and auto-renews SSL/TLS certificates for supported AWS services such as Application Load Balancers (ALB) and CloudFront.
+
+---
+
+### 6. AWS VPC, Subnets, and Availability Zones
+
+- **VPC (Virtual Private Cloud):** Your logically isolated virtual network inside an AWS Region where you define CIDR blocks, subnets, route tables, and gateways.
+- **Availability Zones (AZs):** Physically separate data centers within an AWS Region. Each subnet lives inside **one** AZ; deploying across multiple AZs provides high availability and fault tolerance.
+- **Public vs. Private Subnets:**
+  - **Public Subnet:** Its Route Table has a route (`0.0.0.0/0`) to an **Internet Gateway (IGW)**, allowing direct inbound/outbound internet traffic (for ALBs, bastion hosts, NAT Gateways).
+  - **Private Subnet:** Has no direct route to an IGW; resources inside are unreachable directly from the internet and use a **NAT Gateway** (placed in a public subnet) for outbound-only internet access (e.g., OS updates).
+
+---
+
+### 7. Security Groups vs. Network ACLs (NACLs)
+
+| Feature | Security Group (SG) | Network ACL (NACL) |
+| :--- | :--- | :--- |
+| **Operates At** | Instance / Network Interface (ENI) level | Subnet level |
+| **State** | **Stateful** (return traffic is automatically allowed) | **Stateless** (inbound & outbound rules must be allowed explicitly) |
+| **Rule Types** | **Allow rules only** (implicit deny at the end) | **Allow and Deny rules** |
+| **Rule Evaluation** | Evaluates **all** rules before deciding | Evaluates rules **in number order** (lowest rule number first) |
+
+---
+
+### 8. Linux Networking Commands
+
+| Command | Purpose |
+| :--- | :--- |
+| `ip addr` | Show IP addresses and network interfaces |
+| `ip link` | Show/manage network interface link state (UP/DOWN, MAC address) |
+| `ip route` | View or manage the kernel routing table (including default gateway) |
+| `ss -tuln` | List listening TCP (`-t`) and UDP (`-u`) sockets (`-l`) numerically (`-n`) |
+| `ping <host>` | Test reachability and round-trip latency using ICMP |
+| `traceroute <host>` | Trace the network hops packets take to reach a destination |
+| `dig <domain>` | Query DNS records and inspect resolution details |
+| `curl <url>` | Send HTTP/HTTPS requests and inspect responses/headers from the CLI |
