@@ -1,0 +1,24 @@
+name: auto linter
+
+on:
+    push:
+        branches:
+            - main
+        paths: "*.py"
+
+jobs:
+    code:
+        runs-on: ubuntu-latest 
+        steps:
+            - name: Checkout/Clone the code
+              uses: actions/checkout@v7
+            
+            - name: install linter
+              run: pip install ruff
+
+            - name: check files for liniting
+              run: ruff check .
+
+
+    
+               

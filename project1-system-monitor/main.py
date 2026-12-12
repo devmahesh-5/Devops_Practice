@@ -41,7 +41,7 @@ def check_disk_usage():
             print(f"disk usage is healthy with {percentage} usages") 
 
 def check_cpu():
-    print("\n--- CPU LOAD ---")
+    print("\nCpu load")
     load = os.getloadavg()
     print(f"1-minute load:  {load[0]:.2f}")
     print(f"5-minute load:  {load[1]:.2f}")
