@@ -74,6 +74,7 @@ def main():
     check_cpu()
     check_disk_usage()
     check_memory()
+    print("finished monitoring the system")
 
 
 if __name__ == "__main__":
