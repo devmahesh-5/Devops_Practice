@@ -1,4 +1,19 @@
-# CLOUD ENGNEERING NOTES
+# Cloud and Devops Notes
+
+![DevOps & Cloud Engineering Roadmap](./static/roadmap.png)
+
+## Outline
+
+- [YAML Basics](#yaml-basics) & [YAML vs. JSON Comparison](#yaml-vs-json-comparison)
+- [Python Scripting with `subprocess`](#python-scripting-with-subprocess)
+- [Linux File Permissions (`ls -l` & `chmod`)](#linux-file-permissions-ls--l--chmod)
+- [Bash Scripting](#bash-scripting)
+- [Mini Projects](#mini-projects)
+- [Networking](#networking)
+- [Docker](#docker)
+- [CI/CD Pipeline (GitHub Actions)](#cicd-pipeline-github-actions)
+
+---
 
 ## YAML Basics
 
@@ -386,3 +401,120 @@ AWS reserves **5 IP addresses** in every subnet CIDR block (example for `10.0.0.
 | `traceroute <host>` | Trace the network hops packets take to reach a destination |
 | `dig <domain>` | Query DNS records and inspect resolution details |
 | `curl <url>` | Send HTTP/HTTPS requests and inspect responses/headers from the CLI |
+
+---
+
+## Docker
+
+### 1. Virtualization vs. Containerization
+
+![Virtual Machines vs Containers](./static/vm_vs_containers.png)
+
+| Feature | Virtual Machines (VMs) | Containers (Docker) |
+| :--- | :--- | :--- |
+| **Layering** | App + **Guest OS** on top of a **Hypervisor** | App processes sharing the **Host OS** via **Docker Engine** |
+| **Weight & Size** | Heavy (full OS per VM, GBs) | Lightweight (app + dependencies only, MBs) |
+| **Startup Time** | Minutes | Seconds / milliseconds |
+| **Isolation** | Hardware-level (full OS isolation) | Process-level (namespaces & cgroups) |
+
+### 2. Docker Architecture
+
+- **Docker Engine:** The core client-server application that builds and runs containers (CLI + REST API + Daemon).
+- **Docker Client / CLI (`docker`):** The command-line interface where you type commands (`docker run`, `docker build`), which sends requests to the daemon.
+- **Docker Daemon (`dockerd`):** Background service that listens for Docker API requests and manages images, containers, networks, and volumes.
+- **Docker Image:** A read-only blueprint/template containing your app code, runtime, libraries, and dependencies.
+- **Docker Container:** A live, runnable, isolated instance created from a Docker image.
+
+### 3. Essential Commands & Example `Dockerfile`
+
+| Command | When to Use |
+| :--- | :--- |
+| `docker build -t myapp:1.0 .` | Build an image from a `Dockerfile` in the current directory |
+| `docker run -d -p 8080:80 --name web nginx` | Run in background (`-d`), map host port `8080` → container port `80` (`-p`) |
+| `docker run -it ubuntu bash` | Interactive shell (`-i` keep stdin open + `-t` allocate terminal) |
+| `docker exec -it <container> bash` | Open an interactive shell inside an already running container |
+| `docker ps` / `docker ps -a` | List running containers / all containers (including stopped) |
+| `docker stop <id> && docker rm -f <id>` | Stop and force-remove a container |
+| `docker logs -f <id>` | Stream container output logs |
+
+**Simple Python App `Dockerfile`:**
+```dockerfile
+FROM python:3.13-slim
+WORKDIR /app
+COPY requirements.txt .
+RUN pip install --no-cache-dir -r requirements.txt
+COPY . .
+EXPOSE 5000
+CMD ["python", "app.py"]
+```
+
+### 4. Tagging & Pushing Images to Docker Hub
+
+![Tagging and pushing an image to Docker Hub](./static/docker_hub_image_upload.png)
+
+```bash
+docker login                                                    # Authenticate with Docker Hub
+docker images                                                   # View local images
+docker image tag two-tier-flask-app-docker-flask:latest devmahes/two-tier-backend
+docker push devmahes/two-tier-backend:latest                    # Upload image to Docker Hub
+```
+
+### 5. Docker Networking
+
+![Docker networking commands](./static/docker_network.png)
+
+**Single-Host Network Drivers:**
+1. **`bridge` (default):** Private internal network on the host; containers talk via IP.
+2. **User-defined `bridge`:** Created with `docker network create mynetwork`; provides automatic **DNS resolution by container name** (e.g., `MYSQL_HOST=dreamy_borg`).
+3. **`host`:** Container shares the host's network directly (no port isolation).
+4. **`none`:** Disables all networking for the container.
+
+**Multi-Host / Advanced Drivers (Docker Swarm & L2/L3):**
+5. **`overlay`:** Connects containers across multiple Docker hosts in Swarm.
+6. **`macvlan`:** Assigns a MAC address so the container appears as a physical device on the LAN.
+7. **`ipvlan`:** Assigns IPs on the host network without separate MAC addresses.
+
+```bash
+docker network ls
+docker network create mynetwork
+docker network connect mynetwork dreamy_borg
+docker run -d --network mynetwork -p 5000:5000 -e MYSQL_HOST=dreamy_borg two-tier-flask-app-docker:latest
+```
+
+### 6. Docker Volumes & Docker Compose
+
+- **Docker Volumes:** Persistent storage managed by Docker outside the container's filesystem (`docker volume create db_data` or `-v db_data:/var/lib/mysql`), so data survives when containers are stopped or removed.
+- **Docker Compose (`compose.yml`):** Defines and runs multi-container applications (services, networks, volumes, environment variables, and ports) from a single YAML file:
+  ```bash
+  docker compose up -d      # Build/start all services in background
+  docker compose down       # Stop and remove containers & default network
+  ```
+
+---
+
+## CI/CD Pipeline (GitHub Actions)
+
+![GitHub Actions workflow hierarchy](./static/github_action_workflow.png)
+
+**GitHub Actions** automates build, test, and deployment pipelines using YAML files inside `.github/workflows/`.
+
+### Pipeline Hierarchy
+1. **Workflow:** The pipeline definition file (`.github/workflows/*.yml`). Top-level keys (`name:`, `on:`, `jobs:`) sit at **zero indentation**.
+2. **Jobs:** Stages defined under `jobs:`. Each job runs inside a fresh **ephemeral runner** (container/VM like `ubuntu-latest`) that is destroyed after completion.
+3. **Steps:** Sequential tasks listed under `steps:` inside a job.
+4. **Actions / Commands:** Inside each step, either execute shell commands (`run:`) or use reusable community/official actions (`uses:`).
+
+### Example Workflow ([`.github/workflows/hello.yml`](./.github/workflows/hello.yml))
+
+```yaml
+name: Hello                  # Workflow name (no indentation)
+on:
+  workflow_dispatch:         # Trigger manually from GitHub Actions tab
+
+jobs:
+  say-hello:                 # Job ID
+    runs-on: ubuntu-latest   # Ephemeral runner environment
+    steps:
+      - name: Say hello to everyone
+        run: echo "Hello World"
+```
