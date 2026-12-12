@@ -1,6 +1,6 @@
 import subprocess
 import os 
-import shutil
+# import shutil
 
 def run_command(command):
     try:
@@ -9,7 +9,7 @@ def run_command(command):
             capture_output=True,
             text=True,
             timeout=10,
-            check=True
+            check=False
         )
 
         return result.stdout
