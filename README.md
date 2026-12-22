@@ -519,3 +519,10 @@ jobs:
         run: echo "Hello World"
 ```
 ### My Project: Three-Tier Application Deployment ([GitHub Repository](https://github.com/devmahesh-5/three-tier-notes-deployment))
+
+
+## Hey this line of code is added in the feature/docker branch
+
+## Hey this is the commit in main before the rebase so new rebase if done in child that is the feature/docker branch then this commit will be before the already existing commit on the feature branch 
+
+# now the git stash is used when u need to switch to another branch in the middle of working on the existing branch but u dont want to commit as work is not completed so u git stash switch to another branch work there and commit then come to original working branch and git stash pop and do work as u were working 
