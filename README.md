@@ -519,11 +519,3 @@ jobs:
         run: echo "Hello World"
 ```
 ### My Project: Three-Tier Application Deployment ([GitHub Repository](https://github.com/devmahesh-5/three-tier-notes-deployment))
-
-## Github
-
-## Hey this line of code is added in the feature/docker branch
-
-## Hey this is the commit in main before the rebase so new rebase if done in child that is the feature/docker branch then this commit will be before the already existing commit on the feature branch 
-
-## Hey again this line of code is added in feature/docker and will be commited from this branch and then when i do git rebase in this branch the commit in this branch is moved onto the latest base commit (i.e, main's latest commit) then on top of those main's latest commits comes the feature's commits
