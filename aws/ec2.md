@@ -138,13 +138,19 @@ Characteristics:
 
 ### EBS Volume Types
 
+![Creating an EBS Volume in AWS Console](../static/volume_creation_handson.png)
+
 | Type | Purpose |
 |---|---|
 | gp3 | General-purpose SSD; common default choice |
+| gp3a | General Purpose Adaptive SSD |
 | gp2 | Older general-purpose SSD |
-| io2 | High-performance SSD with provisioned IOPS |
+| io1 / io2 / io2a | High-performance SSD with provisioned IOPS |
 | st1 | Throughput-optimized HDD |
 | sc1 | Cold HDD |
+| standard | Magnetic (previous generation) |
+
+> **AZ Constraint:** An EBS volume lives in a specific **Availability Zone** (e.g., `ap-south-1a`) and can only attach to an EC2 instance in that same AZ (unless using the optional Multi-AZ configuration).
 
 ### Root Volume
 
@@ -183,6 +189,16 @@ Snapshots are point-in-time backups of EBS volumes.
 They are stored in AWS-managed storage.
 
 Deleting an EBS volume does not automatically delete snapshots already created from it.
+
+#### Encrypting an Unencrypted EBS Volume (Hands-On)
+
+![Encrypting an unencrypted EBS snapshot during copy](../static/encrypting_unencrpted_snapshot_handson.png)
+
+You cannot encrypt an existing unencrypted EBS volume directly in place. Instead:
+1. Create a snapshot of the unencrypted EBS volume.
+2. Choose **Copy snapshot** and check **Encrypt this snapshot**, selecting a KMS key (e.g., `(default) aws/ebs`).
+3. Create a new EBS volume from that encrypted snapshot (in the target AZ).
+4. Attach the new encrypted EBS volume to your EC2 instance.
 
 ---
 
