@@ -7,11 +7,13 @@
 - [YAML Basics](#yaml-basics) & [YAML vs. JSON Comparison](#yaml-vs-json-comparison)
 - [Python Scripting with `subprocess`](#python-scripting-with-subprocess)
 - [Linux File Permissions (`ls -l` & `chmod`)](#linux-file-permissions-ls--l--chmod)
+- [Linux User and Group Management](#linux-user-and-group-management)
 - [Bash Scripting](#bash-scripting)
 - [Mini Projects](#mini-projects)
 - [Networking](#networking)
-- [Docker](#docker)
-- [CI/CD Pipeline (GitHub Actions)](#cicd-pipeline-github-actions)
+- [Docker](#docker) ([Deep-Dive Notes](./docker/README.md))
+- [CI/CD Pipeline (GitHub Actions)](#cicd-pipeline-github-actions) & [Advanced Git Notes](./github/note.md)
+- **AWS Notes:** [IAM](./aws/iam.md) · [EC2](./aws/ec2.md)
 
 ---
 
@@ -198,6 +200,845 @@ chmod 000 hello.sh     # ---------- (no permissions for anyone)
 chmod 001 hello.sh     # ---------x (execute only for others)
 chmod 760 hello.sh     # -rwxrw---- (7=4+2+1 owner rwx, 6=4+2 group rw, 0 others none)
 ```
+
+---
+# Linux User and Group Management
+
+## 1. Linux Access Control Fundamentals
+
+Linux uses three categories to determine access to files and directories:
+
+1. **User (Owner):** The user who owns the file.
+2. **Group:** Users belonging to the file's assigned group.
+3. **Others:** Everyone else.
+
+Example:
+
+```bash
+-rw-r----- 1 dada devs 2048 Dec 28 app.log
+```
+
+| Component | Meaning |
+|---|---|
+| `-` | Regular file |
+| `rw-` | Owner permissions |
+| `r--` | Group permissions |
+| `---` | Others permissions |
+| `dada` | File owner |
+| `devs` | Assigned group |
+
+In this example:
+- `dada` can read and modify the file.
+- Members of `devs` can only read it.
+- Others have no access.
+
+**Important:** Linux internally uses numerical UIDs and GIDs for ownership and permission checks.
+
+---
+
+## 2. Important Linux User and Group Files
+
+| File | Purpose |
+|---|---|
+| `/etc/passwd` | User account information |
+| `/etc/shadow` | Password hashes and password aging information |
+| `/etc/group` | Group information |
+| `/etc/gshadow` | Secure group administration information |
+
+### /etc/passwd
+
+```bash
+cat /etc/passwd
+```
+
+Example:
+
+```text
+root:x:0:0:root:/root:/bin/bash
+dada:x:1001:1001:Dada:/home/dada:/bin/bash
+```
+
+Structure:
+
+```text
+username:password:UID:GID:comment:home_directory:shell
+```
+
+- UID: User ID.
+- GID: Primary Group ID.
+- UID 0: Root user.
+- Regular human users commonly start at UID 1000 on many Linux distributions.
+- System users commonly have lower UIDs, depending on distribution configuration.
+- `x` indicates that password information is stored in `/etc/shadow`.
+
+### /etc/shadow
+
+Stores password hashes and password aging information.
+
+```bash
+sudo cat /etc/shadow
+```
+
+Do not expose this file or its contents to untrusted users.
+
+### /etc/group
+
+```bash
+cat /etc/group
+```
+
+Example:
+
+```text
+devs:x:1002:dada
+```
+
+Structure:
+
+```text
+group_name:password:GID:group_members
+```
+
+---
+
+## 3. User Management
+
+![Creating a user, checking /etc/passwd, setting password, and verifying id](./static/user.png)
+
+### Create a user
+
+```bash
+sudo useradd dada
+```
+
+For a regular user with a home directory:
+
+```bash
+sudo useradd -m dada
+```
+
+The `-m` option creates `/home/dada`.
+
+### Set a password
+
+```bash
+sudo passwd dada
+```
+
+### Inspect user information
+
+```bash
+id dada
+getent passwd dada
+groups dada
+```
+
+Example:
+
+```text
+uid=1001(dada) gid=1001(dada) groups=1001(dada)
+```
+
+### Delete a user
+
+```bash
+sudo userdel dada
+```
+
+Removes the account but normally leaves the home directory.
+
+To remove the home directory too:
+
+```bash
+sudo userdel -r dada
+```
+
+**Warning:** This is destructive. Check for running processes, owned files, scheduled jobs and other dependencies before deleting production accounts.
+
+---
+
+## 4. Group Management
+
+![Creating a group and managing supplementary and primary group membership](./static/group.png)
+
+Groups allow administrators to manage permissions for multiple users together.
+
+### Create a group
+
+```bash
+sudo groupadd devs
+```
+
+### Inspect a group
+
+```bash
+getent group devs
+```
+
+### Add a user to a group
+
+```bash
+sudo usermod -aG devs dada
+```
+
+### Verify membership
+
+```bash
+id dada
+groups dada
+```
+
+### Remove a user from a group
+
+```bash
+sudo gpasswd -d dada devs
+```
+
+Alternatively, explicitly set supplementary groups:
+
+```bash
+sudo usermod -G devs,monitoring dada
+```
+
+**Warning:** This replaces the existing supplementary group list. Any omitted supplementary groups are removed.
+
+---
+
+## 5. Primary Groups vs Supplementary Groups
+
+A user can belong to multiple groups.
+
+However, each user has:
+
+- One primary group.
+- Zero or more supplementary groups.
+
+Example:
+
+```text
+dada
+├── Primary: dada
+├── Supplementary: devs
+├── Supplementary: docker
+└── Supplementary: monitoring
+```
+
+### Change primary group
+
+```bash
+sudo usermod -g devs dada
+```
+
+### Add a supplementary group
+
+```bash
+sudo usermod -aG docker dada
+```
+
+### Important: Changing primary groups
+
+Existing files do not automatically change their group ownership.
+
+For example:
+
+```text
+-rw-r--r-- 1 dada dada 100 app.txt
+```
+
+Changing Dada's primary group to `devs` does not automatically change `app.txt` ownership.
+
+Change it separately:
+
+```bash
+sudo chgrp devs app.txt
+```
+
+Or:
+
+```bash
+sudo chown dada:devs app.txt
+```
+
+### Group membership and existing sessions
+
+When you execute:
+
+```bash
+sudo usermod -aG docker dada
+```
+
+Dada's existing login session may not immediately receive the new supplementary group membership.
+
+Log out and log back in.
+
+Alternatively:
+
+```bash
+newgrp docker
+```
+
+Check current session groups:
+
+```bash
+id
+groups
+```
+
+---
+
+## 6. Linux File Permissions
+
+Linux uses three basic permission types:
+
+| Permission | Value | File | Directory |
+|---|---:|---|---|
+| Read (`r`) | 4 | Read contents | List contents |
+| Write (`w`) | 2 | Modify contents | Create/delete/rename entries |
+| Execute (`x`) | 1 | Execute file | Enter/traverse directory |
+
+### Numerical permissions
+
+| Permission | Binary | Value |
+|---|---|---:|
+| `---` | 000 | 0 |
+| `--x` | 001 | 1 |
+| `-w-` | 010 | 2 |
+| `-wx` | 011 | 3 |
+| `r--` | 100 | 4 |
+| `r-x` | 101 | 5 |
+| `rw-` | 110 | 6 |
+| `rwx` | 111 | 7 |
+
+Example:
+
+```bash
+chmod 750 deploy.sh
+```
+
+- Owner: `rwx`
+- Group: `r-x`
+- Others: `---`
+
+Another example:
+
+```bash
+chmod 640 app.conf
+```
+
+- Owner: `rw-`
+- Group: `r--`
+- Others: `---`
+
+### Change ownership
+
+Change owner:
+
+```bash
+sudo chown dada app.conf
+```
+
+Change group:
+
+```bash
+sudo chgrp devs app.conf
+```
+
+Change both:
+
+```bash
+sudo chown dada:devs app.conf
+```
+
+Recursive ownership change:
+
+```bash
+sudo chown -R dada:devs /opt/project
+```
+
+**Warning:** Recursive ownership changes affect every file and directory inside the target directory.
+
+### Inspect permissions
+
+```bash
+ls -l
+ls -ld /opt/project
+```
+
+---
+
+## 7. Shared Directory Management
+
+### Scenario
+
+Multiple developers need access to `/opt/project`, and they belong to the `devs` group.
+
+### Step 1: Create directory
+
+```bash
+sudo mkdir -p /opt/project
+```
+
+### Step 2: Create group
+
+```bash
+sudo groupadd devs
+```
+
+### Step 3: Add user
+
+```bash
+sudo usermod -aG devs dada
+```
+
+### Step 4: Change ownership
+
+```bash
+sudo chown root:devs /opt/project
+```
+
+### Step 5: Set permissions
+
+```bash
+sudo chmod 770 /opt/project
+```
+
+Result:
+
+```text
+drwxrwx--- root devs /opt/project
+```
+
+- Root: Full access.
+- Members of devs: Full access.
+- Others: No access.
+
+### 7.1 setgid on directories
+
+Problem: New files created inside a directory may inherit the creator's primary group rather than the directory's group.
+
+Solution:
+
+```bash
+sudo chmod 2770 /opt/project
+```
+
+The leading `2` enables the setgid bit.
+
+Inspect:
+
+```bash
+ls -ld /opt/project
+```
+
+Expected:
+
+```text
+drwxrws--- root devs /opt/project
+```
+
+New files and subdirectories inherit the parent directory's group ownership.
+
+This is useful for shared project directories.
+
+![Changing directory ownership, chmod 770, and enabling setgid 2770](./static/ownership_group.png)
+
+---
+
+## 8. Administrative Privileges: sudo and Root
+
+`sudo` allows authorized users to execute commands with elevated privileges.
+
+### Administrative groups
+
+| Distribution | Common administrative group |
+|---|---|
+| Ubuntu/Debian | `sudo` |
+| Arch Linux/Omarchy | `wheel` |
+| Fedora | `wheel` |
+
+### Add a user to wheel (Arch Linux)
+
+```bash
+sudo usermod -aG wheel dada
+```
+
+Group membership alone does not grant sudo privileges. The sudoers configuration must authorize the group.
+
+### Configure sudoers
+
+```bash
+sudo visudo
+```
+
+Look for:
+
+```text
+%wheel ALL=(ALL:ALL) ALL
+```
+
+If enabled, members of `wheel` can execute commands as any user, including root, subject to sudo authentication and policy.
+
+### Useful sudo commands
+
+```bash
+sudo command
+sudo -i
+sudo -u dada command
+sudo -l
+sudo -l -U dada
+```
+
+| Command | Purpose |
+|---|---|
+| `sudo command` | Execute a command with elevated privileges |
+| `sudo -i` | Start a root login shell |
+| `sudo -u dada command` | Execute a command as dada |
+| `sudo -l` | Show your allowed sudo commands |
+| `sudo -l -U dada` | Inspect dada's sudo privileges |
+
+**Security:** Avoid giving every developer unrestricted sudo privileges on production servers.
+
+---
+
+## 9. Restricting Users
+
+### 9.1 Lock a user's password
+
+```bash
+sudo passwd -l dada
+```
+
+Unlock:
+
+```bash
+sudo passwd -u dada
+```
+
+Password locking does not necessarily disable SSH public-key authentication or every other authentication method.
+
+### 9.2 Set account expiration
+
+```bash
+sudo chage -E 2027-01-31 dada
+```
+
+Inspect password and account aging:
+
+```bash
+sudo chage -l dada
+```
+
+### 9.3 Force password change
+
+```bash
+sudo passwd -e dada
+```
+
+Forces the user to change their password at the next login.
+
+### 9.4 Disable interactive shell login
+
+```bash
+sudo usermod -s /usr/bin/nologin dada
+```
+
+Check the actual path on your distribution:
+
+```bash
+which nologin
+```
+
+This prevents normal interactive shell login but does not automatically terminate existing processes or revoke every other form of access.
+
+### 9.5 Delete an account
+
+```bash
+sudo userdel dada
+```
+
+Delete account and home directory:
+
+```bash
+sudo userdel -r dada
+```
+
+Delete a group (use `-f` if you need to force-delete a group that is still set as a user's primary group):
+
+```bash
+sudo groupdel devs
+sudo groupdel -f devs
+```
+
+![Cleaning up users and groups with userdel -r and groupdel -f](./static/cleaning.png)
+
+Always check for processes, owned files, cron jobs and other dependencies before account removal.
+
+---
+
+## 10. How Linux Checks File Access
+
+Consider:
+
+```text
+File: /opt/project/config.env
+Owner: root
+Group: devs
+Permissions: 640
+```
+
+Expected access:
+
+| User | Membership | Access |
+|---|---|---|
+| root | root | Read/write |
+| dada | devs | Read |
+| Other user | Other group | None |
+
+Linux generally evaluates:
+
+1. If the process UID matches the file owner UID, owner permissions apply.
+2. Otherwise, if an applicable group matches the file GID, group permissions apply.
+3. Otherwise, others permissions apply.
+
+Root has special privileges and is not restricted by ordinary discretionary file permissions in the same way as regular users.
+
+### Parent directory permissions
+
+Having permission to read a file is not enough.
+
+A user also needs execute (`x`) permission on every parent directory in the path to traverse it.
+
+Useful debugging commands:
+
+```bash
+id dada
+namei -l /opt/project/config.env
+ls -l /opt/project/config.env
+```
+
+---
+
+## 11. umask
+
+`umask` controls default permissions assigned to newly created files and directories.
+
+Check:
+
+```bash
+umask
+```
+
+Example:
+
+```text
+0022
+```
+
+Typical results:
+
+| Object | Default maximum | umask 022 | Result |
+|---|---|---|---|
+| File | 666 | 022 | 644 |
+| Directory | 777 | 022 | 755 |
+
+The umask removes permissions from the defaults.
+
+For example, `022` removes write permission for group and others.
+
+Set a temporary umask:
+
+```bash
+umask 027
+```
+
+Typical results:
+
+- Files: `640`
+- Directories: `750`
+
+The setting applies to processes started from that shell and their descendants unless overridden.
+
+---
+
+## 12. Access Control Lists (ACL)
+
+Traditional permissions provide:
+
+- Owner
+- Group
+- Others
+
+But what if you want to give another user access to one file without adding them to the `devs` group?
+
+Use ACLs.
+
+### Give another user read access
+
+```bash
+sudo setfacl -m u:otheruser:r-- /opt/project/app.log
+```
+
+### Inspect ACL
+
+```bash
+getfacl /opt/project/app.log
+```
+
+### Remove a user's ACL
+
+```bash
+sudo setfacl -x u:otheruser /opt/project/app.log
+```
+
+### Remove all extended ACL entries
+
+```bash
+sudo setfacl -b /opt/project/app.log
+```
+
+ACLs provide more granular access control than traditional owner/group/others permissions.
+
+**Note:** ACL masks can limit the effective permissions of named users and groups. Always inspect `getfacl` output when troubleshooting.
+
+---
+
+## 13. Sticky Bit
+
+The sticky bit is useful for shared directories.
+
+Scenario: Multiple users can create files in a shared directory, but they should not be able to delete each other's files.
+
+Enable sticky bit:
+
+```bash
+sudo chmod 1777 /shared
+```
+
+Inspect:
+
+```bash
+ls -ld /shared
+```
+
+Expected:
+
+```text
+drwxrwxrwt
+```
+
+The final `t` indicates the sticky bit.
+
+It restricts deleting or renaming entries to their owners, the directory owner, or privileged users.
+
+A familiar example is `/tmp`.
+
+---
+
+## 14. Real-World DevOps Applications
+
+| Scenario | Solution |
+|---|---|
+| Create developer account | `useradd -m` |
+| Create developer group | `groupadd devs` |
+| Give developers shared directory access | Groups + `chown` + `chmod` |
+| Give user Docker access | `usermod -aG docker` |
+| Give administrative privileges | `sudo` / `wheel` |
+| Remove group membership | `gpasswd -d` |
+| Lock password authentication | `passwd -l` |
+| Expire temporary contractor account | `chage -E` |
+| Give one user access to a particular file | ACL |
+| Ensure shared files inherit group ownership | setgid |
+| Prevent users deleting each other's files | Sticky bit |
+| Control default file permissions | umask |
+
+---
+
+## 15. Command Cheat Sheet
+
+| Task | Command |
+|---|---|
+| Create user | `useradd -m username` |
+| Delete user | `userdel username` |
+| Delete user and home | `userdel -r username` |
+| Create group | `groupadd groupname` |
+| Delete group | `groupdel groupname` |
+| Set password | `passwd username` |
+| Modify user | `usermod` |
+| Add supplementary group | `usermod -aG group user` |
+| Change primary group | `usermod -g group user` |
+| Replace supplementary groups | `usermod -G group1,group2 user` |
+| Remove group membership | `gpasswd -d user group` |
+| List user's groups | `groups username` |
+| Inspect user IDs | `id username` |
+| Change owner | `chown user file` |
+| Change group | `chgrp group file` |
+| Change owner and group | `chown user:group file` |
+| Change permissions | `chmod 750 file` |
+| Inspect ACL | `getfacl file` |
+| Modify ACL | `setfacl` |
+| Lock password | `passwd -l username` |
+| Unlock password | `passwd -u username` |
+| Account expiration | `chage -E date username` |
+| Inspect password aging | `chage -l username` |
+| Check sudo permissions | `sudo -l` |
+| Change login shell | `usermod -s /path/to/shell user` |
+| Check current groups | `id` |
+| Change umask | `umask 027` |
+
+---
+
+## 16. Key Concepts to Master
+
+### Identity
+- UID and GID
+- Users and groups
+- Primary and supplementary groups
+- System users and service accounts
+
+### Permissions
+- Ownership
+- chmod and chown
+- ACL
+- umask
+- setgid and sticky bit
+
+### Privileges
+- Root
+- sudo
+- sudoers
+- wheel group
+- Least privilege
+
+### Authentication
+- Passwords
+- SSH keys
+- Account expiration
+- Login shells
+- Password locking
+
+**Important distinction:**
+
+Linux file permissions, sudo privileges, and SSH authentication are three different things.
+
+- Giving someone access to a directory doesn't automatically allow SSH login.
+- Giving someone SSH access doesn't automatically grant root privileges.
+- Adding someone to a group doesn't automatically update their existing login session.
+
+---
+
+## 17. Further Learning: Linux Server Administration
+
+After mastering user and group management, the next relevant topics are:
+
+1. Linux SSH authentication and key management.
+2. SSH hardening and disabling root login.
+3. Service accounts and system users.
+4. Linux process ownership and signals.
+5. systemd services and service permissions.
+6. Docker socket permissions and group security.
+7. Linux capabilities.
+8. AppArmor and SELinux.
+9. Linux server auditing and hardening.
 
 ---
 
